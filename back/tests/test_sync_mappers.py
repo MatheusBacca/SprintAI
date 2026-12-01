@@ -186,6 +186,8 @@ def test_sprint_row_do_campo_da_issue_usa_board_id():
     row = sprint_row({"id": 1, "name": "Sprint 9 - Growth", "state": "closed", "boardId": 144})
     assert row["board_id"] == 144
     assert row["squad"] == "Growth"
+    novo = sprint_row({"id": 2, "name": "Growth - 84", "state": "future", "boardId": 144})
+    assert novo["squad"] == "Growth"
 
 
 def test_pull_request_row_extrai_chaves_e_participantes():

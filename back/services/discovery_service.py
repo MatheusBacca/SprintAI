@@ -22,11 +22,16 @@ from schemas.discovery_schemas import (
 
 # "Sprint 73 - Growth" → "Growth"; "Sprint 12" ou "🛠️BUG-SUPORT" → None
 _SQUAD_SUFFIX = re.compile(r"^sprint\s+\d+\s+-\s+(?P<squad>[^\d].*?)\s*$", re.IGNORECASE)
+# A partir da 83 (23/11/2026) o time inverteu o nome: "Growth - 84". Sem esta forma a sprint
+# ficava sem squad e, com `include_unsquadded` desligado, sumia do escopo.
+_SQUAD_PREFIX = re.compile(r"^\s*(?P<squad>[^\d\s].*?)\s+-\s+\d+\s*$", re.IGNORECASE)
 
 
 def squad_from_sprint_name(name: str) -> str | None:
-    match = _SQUAD_SUFFIX.match(name or "")
-    return match.group("squad") if match else None
+    match = _SQUAD_SUFFIX.match(name or "") or _SQUAD_PREFIX.match(name or "")
+    if not match or match.group("squad").casefold().startswith("sprint"):
+        return None
+    return match.group("squad")
 
 
 def to_board(raw: dict[str, Any]) -> JiraBoardOut:

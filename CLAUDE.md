@@ -194,7 +194,10 @@ conta a decisão ou o caso real que levou àquilo.
   (`services/progress/timeline.py:finished_at`), com `updated_at` como último recurso.
 - **Sprint `active` com `end_date` no passado acontece.** A Sprint 73 - Growth terminou em
   11/09/2026 e continuou ativa. Todo cálculo de sprint precisa tratar "vencida".
-- **As sprints são semanais** (seg–sex) e o sufixo do nome é a squad (`Sprint 73 - Growth`).
+- **As sprints são semanais** (seg–sex) e a squad sai do nome, que tem duas grafias:
+  `Sprint 73 - Growth` (até a 82) e `Growth - 84` (desde a 83). Sprint sem squad reconhecida
+  fica fora do escopo quando `include_unsquadded` está desligado — foi assim que a 83 e a 84
+  sumiram da tela Sprints.
 - **O front sobe na 5273, não na 5173.** A 5173 é do front do `organia-configs` (e o
   `qualificai` a libera no CORS por causa dele). A porta sai do `FRONT_ORIGIN` do `.env`:
   o Vite lê dela a porta que sobe e o back, as origens que a guarda aceita. Cravar a porta

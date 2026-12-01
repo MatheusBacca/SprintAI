@@ -38,9 +38,14 @@ def bitbucket_configured(credential_store):
         ("Sprint 12", None),
         ("🛠️BUG-SUPORT", None),
         ("Sprint 5 - 25", None),
+        ("Growth - 84", "Growth"),
+        ("Core - 83", "Core"),
+        (" Squad Azul  -  7 ", "Squad Azul"),
+        ("Sprint - 84", None),
+        ("84 - 85", None),
     ],
 )
-def test_squad_pelo_sufixo_do_nome(name, squad):
+def test_squad_pelo_nome_nos_dois_formatos(name, squad):
     assert squad_from_sprint_name(name) == squad
 
 
