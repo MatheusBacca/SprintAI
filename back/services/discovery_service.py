@@ -25,11 +25,15 @@ _SQUAD_SUFFIX = re.compile(r"^sprint\s+\d+\s+-\s+(?P<squad>[^\d].*?)\s*$", re.IG
 # A partir da 83 (23/11/2026) o time inverteu o nome: "Growth - 84". Sem esta forma a sprint
 # ficava sem squad e, com `include_unsquadded` desligado, sumia do escopo.
 _SQUAD_PREFIX = re.compile(r"^\s*(?P<squad>[^\d\s].*?)\s+-\s+\d+\s*$", re.IGNORECASE)
+_NOT_A_SQUAD = re.compile(r"sprint(\s+\d+)?", re.IGNORECASE)
 
 
 def squad_from_sprint_name(name: str) -> str | None:
-    match = _SQUAD_SUFFIX.match(name or "") or _SQUAD_PREFIX.match(name or "")
-    if not match or match.group("squad").casefold().startswith("sprint"):
+    if match := _SQUAD_SUFFIX.match(name or ""):
+        return match.group("squad")
+    match = _SQUAD_PREFIX.match(name or "")
+    # "Sprint - 84" e "Sprint 5 - 25" são sprints sem squad, não as squads "Sprint"/"Sprint 5".
+    if not match or _NOT_A_SQUAD.fullmatch(match.group("squad")):
         return None
     return match.group("squad")
 

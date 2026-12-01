@@ -43,6 +43,8 @@ def bitbucket_configured(credential_store):
         (" Squad Azul  -  7 ", "Squad Azul"),
         ("Sprint - 84", None),
         ("84 - 85", None),
+        ("Sprinters - 90", "Sprinters"),
+        ("Sprint 90 - Sprinters", "Sprinters"),
     ],
 )
 def test_squad_pelo_nome_nos_dois_formatos(name, squad):
