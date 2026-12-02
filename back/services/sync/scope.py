@@ -5,9 +5,10 @@ da squad Growth + "baldes" sem squad, e **só o que é meu** (tarefas em que sou
 Responsável; PRs em que sou autor/revisor ou vinculados a tarefas minhas).
 """
 
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 # "mine": só o que é do dev conectado · "all": tudo que casar com o resto do escopo.
 OwnershipScope = Literal["mine", "all"]
@@ -50,11 +51,57 @@ class BitbucketScope(BaseModel):
         return sorted({v.strip().lower() for v in value if v.strip()})
 
 
+_GITHUB_FULL_NAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+
+
+class GitHubScope(BaseModel):
+    # "dono/repo" (ex.: rogerio-weon/agent-builder-weon), escolhidos na configuração. O slug
+    # no espelho é o nome do repo em minúsculas. Vazio = GitHub não sincroniza.
+    repos: list[str] = Field(default_factory=list)
+    initial_lookback_days: int = Field(default=60, ge=1, le=365)
+    full_sweep_minutes: int = Field(default=30, ge=5, le=1440)
+    pr_scope: OwnershipScope = "mine"
+
+    @field_validator("repos")
+    @classmethod
+    def _full_names(cls, value: list[str]) -> list[str]:
+        names = {v.strip().strip("/") for v in value if v.strip()}
+        bad = sorted(n for n in names if not _GITHUB_FULL_NAME.match(n))
+        if bad:
+            raise ValueError(f"Repositório do GitHub inválido (use dono/repo): {', '.join(bad)}")
+        # Dono e nome não diferenciam maiúsculas no GitHub: um só por grafia.
+        unique = {n.lower(): n for n in sorted(names)}
+        return sorted(unique.values(), key=str.lower)
+
+    @property
+    def repo_slugs(self) -> list[str]:
+        return sorted({r.split("/", 1)[1].lower() for r in self.repos})
+
+
 class SyncScope(BaseModel):
     enabled: bool = True
     interval_minutes: int = Field(default=5, ge=1, le=240)
     jira: JiraScope = Field(default_factory=JiraScope)
     bitbucket: BitbucketScope = Field(default_factory=BitbucketScope)
+    github: GitHubScope = Field(default_factory=GitHubScope)
+
+    @model_validator(mode="after")
+    def _one_slug_per_repo(self) -> "SyncScope":
+        # O espelho guarda o repo pelo nome: um do GitHub e um do Bitbucket com o mesmo nome
+        # disputariam a mesma linha (e os PRs de um apagariam os do outro).
+        clash = sorted(set(self.github.repo_slugs) & set(self.bitbucket.repo_slugs))
+        if len(set(self.github.repo_slugs)) != len(self.github.repos):
+            raise ValueError("Dois repositórios do GitHub com o mesmo nome — escolha um só.")
+        if clash:
+            raise ValueError(
+                "Mesmo nome no Bitbucket e no GitHub: " + ", ".join(clash) + " — escolha um só."
+            )
+        return self
+
+    @property
+    def pr_repo_slugs(self) -> list[str]:
+        """Todos os repos de PR escolhidos, dos dois provedores."""
+        return sorted(set(self.bitbucket.repo_slugs) | set(self.github.repo_slugs))
 
 
 def sprint_in_scope(*, board_id: int | None, squad: str | None, scope: JiraScope) -> bool:

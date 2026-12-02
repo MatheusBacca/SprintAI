@@ -144,6 +144,7 @@ def to_detail(summary: IssuePrSummary) -> IssuePrSummaryOut:
                         build_failed=pr.build_failed,
                         comment_count=pr.comment_count,
                         match=pr.match,
+                        provider=pr.provider,
                         fix_pushed=pr.fix_pushed,
                         review=review_out(pr.review),
                     )

@@ -7,17 +7,22 @@ function emptyStatus(provider) {
 
 export const useConnectionsStore = defineStore('connections', {
   state: () => ({
-    byProvider: { jira: emptyStatus('jira'), bitbucket: emptyStatus('bitbucket') },
+    byProvider: {
+      jira: emptyStatus('jira'),
+      bitbucket: emptyStatus('bitbucket'),
+      github: emptyStatus('github'),
+    },
     loading: false,
     loadError: null,
     // Por provedor: 'saving' | 'testing' | 'removing' | null
-    busy: { jira: null, bitbucket: null },
+    busy: { jira: null, bitbucket: null, github: null },
     // Por provedor: { type: 'success' | 'error', text }
-    feedback: { jira: null, bitbucket: null },
+    feedback: { jira: null, bitbucket: null, github: null },
   }),
   getters: {
     jira: (state) => state.byProvider.jira,
     bitbucket: (state) => state.byProvider.bitbucket,
+    github: (state) => state.byProvider.github,
   },
   actions: {
     async load() {

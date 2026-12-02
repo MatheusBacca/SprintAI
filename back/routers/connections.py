@@ -6,6 +6,7 @@ from schemas.connection_schemas import (
     BitbucketConnectionIn,
     ConnectionStatus,
     ConnectionTestResult,
+    GitHubConnectionIn,
     JiraConnectionIn,
     Provider,
 )
@@ -44,6 +45,16 @@ async def save_jira(payload: JiraConnectionIn, store: Store):
 async def save_bitbucket(payload: BitbucketConnectionIn, store: Store):
     try:
         return await connection_service.save_bitbucket(store, payload)
+    except ConnectionRejected as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.message) from exc
+    except CredentialStoreError as exc:
+        raise _store_unavailable(exc) from exc
+
+
+@router.put("/github", response_model=ConnectionStatus)
+async def save_github(payload: GitHubConnectionIn, store: Store):
+    try:
+        return await connection_service.save_github(store, payload)
     except ConnectionRejected as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=exc.message) from exc
     except CredentialStoreError as exc:

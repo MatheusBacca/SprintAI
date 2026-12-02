@@ -16,10 +16,10 @@ Plano completo e ordem das entregas: `C:\Users\Matheus Bacca\.claude\plans\gosta
 Segurança local:
 - a API só escuta em loopback (`API_HOST` diferente de `127.0.0.1`/`localhost` é recusado);
 - o banco só é publicado em loopback;
-- **tokens do Jira e Bitbucket nunca vão para `.env`, banco, logs ou para o front** — ficam no Cofre do Windows (serviço `sprintai` no Gerenciador de Credenciais), cadastrados em Configurações › Conexões e só salvos depois de testados;
+- **tokens do Jira, Bitbucket e GitHub nunca vão para `.env`, banco, logs ou para o front** — ficam no Cofre do Windows (serviço `sprintai` no Gerenciador de Credenciais), cadastrados em Configurações › Conexões e só salvos depois de testados;
 - a API recusa (403) requests sem o header `X-SprintAI`, com `Host` fora de loopback (DNS rebinding) ou com `Origin` que não seja o front;
 - erros de validação não ecoam o valor enviado (um token malformado não volta na resposta);
-- **o SprintAI escreve só duas coisas no Jira**, e só por gesto explícito na tela: a transição de status (duplo clique) e os Story Points (Salvar). **No Bitbucket, três**, todas confirmadas no painel: o merge do PR (o "Concluir" do card), o rascunho do PR (pôr ou liberar, no mesmo painel) e os reviewers de um PR aberto. Veja [Ações no Jira e no Bitbucket](#ações-no-jira-e-no-bitbucket).
+- **o SprintAI escreve só duas coisas no Jira**, e só por gesto explícito na tela: a transição de status (duplo clique) e os Story Points (Salvar). **No Bitbucket, três**, todas confirmadas no painel: o merge do PR (o "Concluir" do card), o rascunho do PR (pôr ou liberar, no mesmo painel) e os reviewers de um PR aberto. **No GitHub, duas**: o merge e o rascunho, pelo mesmo painel. Veja [Ações no Jira e no Bitbucket](#ações-no-jira-e-no-bitbucket).
 
 ## Setup
 
@@ -114,7 +114,9 @@ do que subir na porta seguinte e tomar 403 da guarda no primeiro request.
 | `GET /api/jira/fields` | IDs dos campos Sprint e Story Points desta instância |
 | `GET /api/jira/boards?project_key=WAI` | boards (scrum/kanban) do projeto |
 | `GET /api/jira/boards/{id}/sprints?state=active,future` | sprints do board, com a squad pelo sufixo do nome (`Sprint 73 - Growth`) |
-| `GET /api/bitbucket/repositories?limit=| `GET/PUT /api/preferences/pr-approval` `{"min_percent": 0|50|100, "min_approvals": 0..10}` | regra de aprovação do PR (o mínimo em número soma com a porcentagem: vale o que pedir mais) |` | repositórios do workspace, mais recentes primeiro |
+| `GET /api/bitbucket/repositories?limit=500` | repositórios do workspace, mais recentes primeiro |
+| `GET /api/github/repositories?limit=500` | repositórios que o token do GitHub enxerga (dele, de colaborador e das organizações), mais mexidos primeiro |
+| `GET/PUT /api/preferences/pr-approval` `{"min_percent": 0|50|100, "min_approvals": 0..10}` | regra de aprovação do PR (o mínimo em número soma com a porcentagem: vale o que pedir mais) |
 
 ## Sincronização (espelho local)
 
@@ -124,6 +126,7 @@ O escopo é configurado em **Configurações › Sincronização**:
 - **Jira:** board (padrão Engenharia/144), squads pelo sufixo da sprint (`Sprint 73 - Growth`), baldes sem squad, quantas sprints fechadas espelhar (congeladas depois da primeira carga) e as minhas tarefas fora das sprints.
 - **Dono (padrão "só o que é meu"):** no Jira, tarefas em que você é o Responsável + os épicos/enhancements pais delas; no Bitbucket, PRs em que você é autor ou revisor, ou ligados a tarefas suas. Dá para ampliar para "sprint inteira" / "todos os PRs" — ampliar recarrega o que foi pulado; restringir poda o espelho.
 - **Bitbucket:** só os repositórios **escolhidos pelo dev**, agrupados por projeto — o projeto de cada um (OrganIA, weon) fica no espelho e segmenta o [menu de WAIs](#wais-por-repositório-menu-do-topo) e as [abas fixas do Workspace](#workspace-workspace). PRs incrementais a cada ciclo, varredura dos PRs abertos a cada 30 min (aprovações), build só quando o commit muda, branches só quando há push.
+- **GitHub:** os repositórios que não estão no Bitbucket — o do WeON Studio (`rogerio-weon/agent-builder-weon`) —, escolhidos como `dono/repo` num cartão próprio da mesma aba, com o seu "só os meus" (pelo login do GitHub). Os PRs vão para o **mesmo espelho** do Bitbucket (o repo leva `provider = 'github'`), então selo, linha do tempo, feed (filtro "GitHub") e Concluir valem igual. Uma consulta GraphQL por página já traz reviews, reviewers pedidos e o resultado dos checks; comentários (conversa, código e texto das reviews) só quando a contagem muda. Um repo com o mesmo nome nos dois provedores não pode ser escolhido duas vezes — o espelho guarda o repo pelo nome. Reviewers de PR do GitHub ainda se trocam no próprio GitHub.
 
 | Rota | O que faz |
 |---|---|
@@ -369,6 +372,9 @@ continua lendo e o painel mostra o erro do Jira. No Bitbucket, o merge, o rascun
 O teste da conexão (ao salvar e no **Testar**) confere a lista inteira no `x-oauth-scopes`
 que o próprio Bitbucket devolve: sem `read:user`, `read:repository` ou `read:pullrequest` a
 conexão nem salva; sem os outros dois, salva e a tela lista o que falta e para quê.
+No GitHub, o token clássico precisa do escopo **`repo`** (conferido no teste); o fine-grained,
+de acesso aos repos com *Pull requests* (leitura e escrita), *Contents* e *Commit statuses*
+(leitura) — ele não declara escopos, então o que faltar aparece no primeiro sync.
 
 | Rota | O que faz |
 |---|---|

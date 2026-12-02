@@ -94,7 +94,7 @@ async def put_card_colors(pool: Pool, payload: CardColorsIn):
 
 
 async def _conclude_out(pool: asyncpg.Pool, rules) -> ConcludeSettingsOut:
-    synced = (await load_scope(pool)).bitbucket.repo_slugs
+    synced = (await load_scope(pool)).pr_repo_slugs
     statuses = [row["status"] for row in await progress_repo.distinct_statuses(pool)]
     return ConcludeSettingsOut(
         repos={slug: RepoConclusionIn(**rule.to_setting()) for slug, rule in rules.items()},

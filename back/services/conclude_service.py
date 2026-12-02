@@ -42,7 +42,7 @@ from schemas.conclude_schemas import (
     ConcludeWaitingOut,
 )
 from security.credential_store import CredentialStore
-from services import card_colors, conclude_settings, issue_actions, pr_status_service
+from services import card_colors, conclude_settings, issue_actions, pr_hosts, pr_status_service
 from services.conclude_settings import ConcludeTask, blocked_reason, task_repos
 from services.issue_actions import IssueActionConflict, IssueNotInMirror, requires_fields
 from services.pr_status import FAILED_BUILDS
@@ -245,7 +245,7 @@ async def run(
     merged_any = False
 
     if chosen or release:
-        async with factory.bitbucket_client(store) as bb:
+        async with await pr_hosts.open_hosts(pool, store) as bb:
             for draft in release:
                 step = await _set_draft(bb, draft.repo_slug, draft.pr_id, draft.url, False)
                 steps.append(step)
@@ -388,7 +388,7 @@ async def set_drafts(
 
     steps: list[ConcludeStepOut] = []
     wrote = False
-    async with factory.bitbucket_client(store) as bb:
+    async with await pr_hosts.open_hosts(pool, store) as bb:
         for pr in chosen:
             if pr.draft == payload.draft:
                 steps.append(_draft_step(pr.repo_slug, pr.id, pr.url, payload.draft, already=True))
@@ -432,8 +432,8 @@ async def _set_draft(
             label=label,
             ok=False,
             url=url,
-            message="Bitbucket: sem permissão para editar o PR — o token precisa do escopo "
-            "write:pullrequest:bitbucket, ou o seu usuário não pode editar este PR.",
+            message=f"{bb.service(repo_slug)}: sem permissão para editar o PR — "
+            f"{bb.write_scope(repo_slug)}, ou o seu usuário não pode editar este PR.",
         )
     except IntegrationError as exc:
         logger.info("Rascunho recusado em %s#%s: %s", repo_slug, pr_id, exc.status)
@@ -442,7 +442,8 @@ async def _set_draft(
             label=label,
             ok=False,
             url=url,
-            message=f"O Bitbucket recusou a mudança (HTTP {exc.status or '?'}) — confira no PR.",
+            message=f"O {bb.service(repo_slug)} recusou a mudança (HTTP {exc.status or '?'}) — "
+            "confira no PR.",
         )
     if bool(updated.get("draft")) != draft:
         # O PUT passou e o PR não mudou: melhor dizer do que contar que mudou.
@@ -451,7 +452,7 @@ async def _set_draft(
             label=label,
             ok=False,
             url=url,
-            message="O Bitbucket aceitou o pedido, mas o PR continua "
+            message=f"O {bb.service(repo_slug)} aceitou o pedido, mas o PR continua "
             f"{'fora do' if draft else 'em'} rascunho — confira no PR.",
         )
     return _draft_step(repo_slug, pr_id, url, draft)
@@ -472,8 +473,8 @@ async def _merge(bb, merge: ConcludeMergeOut) -> ConcludeStepOut:
             label=label,
             ok=False,
             url=merge.url,
-            message="Bitbucket: sem permissão para mergear — o token precisa do escopo "
-            "write:pullrequest:bitbucket, ou o seu usuário não pode mergear neste repo.",
+            message=f"{bb.service(merge.repo_slug)}: sem permissão para mergear — "
+            f"{bb.write_scope(merge.repo_slug)}, ou o seu usuário não pode mergear neste repo.",
         )
     except IntegrationError as exc:
         # O corpo da resposta não vem para a tela (ver `integrations/errors.py`): o motivo
@@ -484,7 +485,8 @@ async def _merge(bb, merge: ConcludeMergeOut) -> ConcludeStepOut:
             label=label,
             ok=False,
             url=merge.url,
-            message=f"O Bitbucket recusou o merge (HTTP {exc.status or '?'}) — confira no PR "
+            message=f"O {bb.service(merge.repo_slug)} recusou o merge (HTTP {exc.status or '?'}) "
+            "— confira no PR "
             "as merge checks (aprovações, build, tarefas abertas) e se há conflito.",
         )
     if result.get("state") == "MERGING":

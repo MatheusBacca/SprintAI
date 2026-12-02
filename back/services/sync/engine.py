@@ -1,8 +1,8 @@
 """Motor de sincronização: uma execução por vez, registro em `sync_run`, agendador.
 
 O agendador é um laço asyncio dentro da própria API (processo local de um dev só).
-Jira e Bitbucket rodam em sequência na mesma execução; a falha de um não impede
-o outro — a execução termina como `partial`.
+Jira, Bitbucket e GitHub rodam em sequência na mesma execução; a falha de um não impede
+os outros — a execução termina como `partial`.
 """
 
 import asyncio
@@ -23,6 +23,7 @@ from schemas.sync_schemas import SyncTrigger
 from security.credential_store import CredentialStore, CredentialStoreError, get_credential_store
 from services.activity.recorder import ActivityRecorder
 from services.sync.bitbucket_sync import BitbucketSyncer
+from services.sync.github_sync import GitHubSyncer
 from services.sync.jira_sync import JiraSyncer
 from services.sync.scope import SyncScope
 
@@ -49,6 +50,8 @@ async def save_scope(pool: asyncpg.Pool, scope: SyncScope) -> None:
             await jira_repo.reset_closed_sprints(conn)
         if previous.bitbucket.pr_scope != scope.bitbucket.pr_scope:
             await bitbucket_repo.reset_repo_cursors(conn)
+        if previous.github.pr_scope != scope.github.pr_scope:
+            await bitbucket_repo.reset_github_cursors(conn)
 
 
 class SyncEngine:
@@ -109,6 +112,7 @@ class SyncEngine:
             store = self._store_provider()
             await self._run_jira(pool, store, scope, stats, errors)
             await self._run_bitbucket(pool, store, scope, stats, errors)
+            await self._run_github(pool, store, scope, stats, errors)
             status = self._final_status(stats, errors)
         except asyncio.CancelledError:
             errors.append(
@@ -169,6 +173,7 @@ class SyncEngine:
                     scope.bitbucket,
                     project_keys=scope.jira.project_keys,
                     my_issue_keys=my_keys,
+                    other_repo_slugs=scope.github.repo_slugs,
                 )
                 await syncer.run()
             await sync_repo.set_state(pool, "bitbucket", cursor={}, success_at=started)
@@ -194,6 +199,51 @@ class SyncEngine:
                             "stage": "bitbucket",
                             "message": f"Repositórios não encontrados: {missing}",
                         }
+                    )
+
+    async def _run_github(self, pool, store, scope, stats, errors) -> None:
+        self.current_stage = "github"
+        if not scope.github.repos:
+            # Sem repo escolhido, o que sobrou do GitHub no espelho sai (o PR já saiu na poda
+            # do Bitbucket, que só guarda os repos escolhidos dos dois).
+            await bitbucket_repo.delete_repositories_not_in(pool, "github", [])
+            stats["github"] = {"skipped": True, "reason": "nenhum repositório escolhido"}
+            return
+        started = datetime.now(UTC)
+        syncer: GitHubSyncer | None = None
+        try:
+            async with factory.github_client(store, scope.github.repos) as github:
+                jira_me = (store.get("jira") or {}).get("account_id")
+                my_keys = await jira_repo.my_issue_keys(pool, jira_me) if jira_me else []
+                syncer = GitHubSyncer(
+                    github,
+                    pool,
+                    scope.github,
+                    project_keys=scope.jira.project_keys,
+                    my_issue_keys=my_keys,
+                    other_repo_slugs=scope.bitbucket.repo_slugs,
+                )
+                await syncer.run()
+            await sync_repo.set_state(pool, "github", cursor={}, success_at=started)
+        except IntegrationNotConfigured as exc:
+            stats["github"] = {"skipped": True}
+            errors.append({"stage": "github", "message": exc.message})
+        except IntegrationError as exc:
+            errors.append({"stage": "github", "message": exc.message})
+        except CredentialStoreError as exc:
+            errors.append({"stage": "github", "message": str(exc)})
+        finally:
+            if syncer is not None:
+                result = syncer.stats
+                stats["github"] = asdict(result)
+                errors.extend(
+                    {"stage": f"github:{e['repo']}", "message": e["message"]}
+                    for e in result.repo_errors
+                )
+                if result.missing_repositories:
+                    missing = ", ".join(result.missing_repositories)
+                    errors.append(
+                        {"stage": "github", "message": f"Repositórios não encontrados: {missing}"}
                     )
 
     # --- Agendador ----------------------------------------------------------------------

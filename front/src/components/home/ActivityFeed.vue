@@ -20,6 +20,7 @@ const SOURCES = [
   { id: null, label: 'Tudo' },
   { id: 'jira', label: 'Jira' },
   { id: 'bitbucket', label: 'Bitbucket' },
+  { id: 'github', label: 'GitHub' },
 ]
 
 const dayFormat = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: 'short' })

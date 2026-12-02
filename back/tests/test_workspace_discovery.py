@@ -37,11 +37,13 @@ def test_remote_https_perde_a_credencial(tmp_path):
     assert repo.bb_slug == "api-credits"
 
 
-def test_github_e_pasta_sem_git_ficam_sem_vinculo(tmp_path):
+def test_remote_do_github_vincula_pelo_nome_e_pasta_sem_git_fica_sem_vinculo(tmp_path):
     make_repo(tmp_path, "appingos", url="https://github.com/MatheusBacca/APPingos.git")
+    make_repo(tmp_path, "studio", url="git@github.com:rogerio-weon/agent-builder-weon.git")
     (tmp_path / "mcp").mkdir()
     repos = {r.slug: r for r in discover(tmp_path)}
-    assert repos["appingos"].bb_slug is None
+    assert repos["appingos"].bb_slug == "appingos"
+    assert repos["studio"].bb_slug == "agent-builder-weon"
     assert repos["appingos"].has_git
     assert repos["mcp"].has_git is False
     assert repos["mcp"].bb_slug is None

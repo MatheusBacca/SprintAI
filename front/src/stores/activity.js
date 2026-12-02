@@ -11,7 +11,7 @@ export const useActivityStore = defineStore('activity', {
     loading: false,
     loadingMore: false,
     error: null,
-    source: null, // null | 'jira' | 'bitbucket'
+    source: null, // null | 'jira' | 'bitbucket' | 'github'
     onlyOthers: false,
     _requestId: 0,
   }),

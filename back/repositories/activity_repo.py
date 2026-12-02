@@ -148,7 +148,7 @@ async def events_for_pr(conn: Executor, repo_slug: str, pr_id: int) -> list[dict
         f"""
         SELECT {EVENT_COLUMNS}
         FROM activity_event e
-        WHERE e.source = 'bitbucket' AND e.repo_slug = $1 AND e.pr_id = $2
+        WHERE e.source IN ('bitbucket', 'github') AND e.repo_slug = $1 AND e.pr_id = $2
         ORDER BY e.occurred_at, e.id
         """,
         repo_slug,

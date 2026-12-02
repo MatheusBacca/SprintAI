@@ -21,7 +21,11 @@ export const useSyncStore = defineStore('sync', {
     running: (state) => Boolean(state.status?.running),
     lastRun: (state) => state.status?.last_run ?? null,
     hasRun: (state) => Boolean(state.status?.last_run),
-    selectedRepos: (state) => state.scope?.bitbucket?.repo_slugs ?? [],
+    // Os repos de PR dos dois provedores, pelo slug do espelho (o do GitHub é o nome do repo).
+    selectedRepos: (state) => [
+      ...(state.scope?.bitbucket?.repo_slugs ?? []),
+      ...(state.scope?.github?.repos ?? []).map((full) => full.split('/')[1].toLowerCase()),
+    ].sort(),
   },
   actions: {
     async loadStatus() {

@@ -3,6 +3,7 @@ import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ShieldCheck } from 'lucide-vue-next'
 import BitbucketConnectionForm from '@/components/settings/BitbucketConnectionForm.vue'
+import GitHubConnectionForm from '@/components/settings/GitHubConnectionForm.vue'
 import CardColorsPanel from '@/components/settings/CardColorsPanel.vue'
 import ConcludeSettingsPanel from '@/components/settings/ConcludeSettingsPanel.vue'
 import ConnectionCard from '@/components/settings/ConnectionCard.vue'
@@ -106,6 +107,7 @@ onMounted(() => store.load())
       <div class="settings__grid">
         <JiraConnectionForm />
         <BitbucketConnectionForm />
+        <GitHubConnectionForm />
         <ConnectionCard
           title="OpenAI"
           description="Chat da IA contextual. Chega no marco M4 — até lá o SprintAI não faz nenhuma chamada à OpenAI."

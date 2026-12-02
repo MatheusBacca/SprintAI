@@ -62,6 +62,10 @@ Docker parado não prova nada.
   Escrita nova — inclusive a do agente, no M8 — segue o mesmo: proposta → confirmação → ação.
   Escrita que não pode repetir vai com `idempotent=False` no transporte: repetir uma
   transição depois de um 5xx pode andar mais um passo no workflow.
+- **No GitHub (PRs do WeON Studio), só duas escritas: o merge e o rascunho**, pelo mesmo
+  Concluir e pelos mesmos botões — `services/pr_hosts.py` escolhe o cliente pelo `provider`
+  do repo no espelho, e o merge vai com `idempotent=False` (GraphQL de mutação também não
+  repete). Reviewers de PR do GitHub não se mexem daqui (409).
 - **No Bitbucket, só três escritas, e as três confirmadas na tela.** O **merge** do PR, pelo
   "Concluir" do card (`services/conclude_service.py`): a receita é por repo (Configurações ›
   Concluir), o botão só aparece em card apto (`conclude_settings.blocked_reason`: algum PR
@@ -234,6 +238,13 @@ conta a decisão ou o caso real que levou àquilo.
   branch com a chave, cai nos commits que citam a chave na mensagem — a convenção do time é
   `feat(WAI-8790): …` e "Merged in WAI-8790-… (pull request #N)", com a base como primeiro
   pai do merge.
+- **O GitHub mora no espelho do Bitbucket.** Repo do GitHub é uma linha de `bb_repository`
+  com `provider = 'github'` e `full_name` (`dono/repo`); o `slug` é o nome em minúsculas,
+  e o PR é `bb_pull_request` como qualquer outro (estado `CLOSED` vira `DECLINED`, review
+  vira participante, `statusCheckRollup` vira build). Por isso a poda de um provedor recebe os
+  repos escolhidos do outro (`other_slugs`): sem isso, o sync do Bitbucket com "só os meus"
+  apagaria os PRs do Studio, que não têm o accountId do Bitbucket. O evento do feed tem
+  `source = 'github'` e chave `gh:pr:…`.
 - **O espelho do Bitbucket não é lista de branches.** Só guarda branch com `WAI-`, dos repos
   escolhidos e "minhas". A linha do tempo lê o git local; o espelho só põe o selo do PR.
 - **O projeto do Bitbucket é o agrupamento do dev.** Os repos do sync são escolhidos por

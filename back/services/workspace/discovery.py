@@ -19,6 +19,12 @@ BITBUCKET_REMOTE = re.compile(
     r"bitbucket\.org[:/](?P<workspace>[^/\s]+)/(?P<slug>[^/\s]+?)(?:\.git)?/?$", re.IGNORECASE
 )
 
+# `git@github.com:rogerio-weon/agent-builder-weon.git` ou `https://github.com/dono/repo.git`:
+# os repos do Studio. O slug no espelho é o nome do repo, como o do Bitbucket.
+GITHUB_REMOTE = re.compile(
+    r"github\.com[:/](?P<owner>[^/\s]+)/(?P<slug>[^/\s]+?)(?:\.git)?/?$", re.IGNORECASE
+)
+
 # Ordem do palpite quando nem o Bitbucket nem o `origin/HEAD` dizem a base: os repos de
 # fluxo develop (weaction-api, supervisor-web) têm `develop` e `main`; os de fluxo main não
 # costumam ter `develop`.
@@ -70,7 +76,7 @@ def read_repo(path: Path) -> LocalRepo:
         return LocalRepo(slug=path.name, path=path, has_git=False)
 
     remote = sanitize_remote(remote_url(_read(git_dir / "config")))
-    match = BITBUCKET_REMOTE.search(remote or "")
+    match = BITBUCKET_REMOTE.search(remote or "") or GITHUB_REMOTE.search(remote or "")
     branch, detached = parse_head(_read(git_dir / "HEAD"))
     base, source = detect_base(git_dir)
     return LocalRepo(

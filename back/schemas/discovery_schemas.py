@@ -42,6 +42,16 @@ class JiraBoardSprintsOut(BaseModel):
     sprints: list[JiraSprintOut]
 
 
+class GitHubRepositoryOut(BaseModel):
+    full_name: str
+    slug: str
+    name: str
+    owner: str
+    updated_on: datetime | None = None
+    is_private: bool | None = None
+    main_branch: str | None = None
+
+
 class BitbucketRepositoryOut(BaseModel):
     slug: str
     name: str

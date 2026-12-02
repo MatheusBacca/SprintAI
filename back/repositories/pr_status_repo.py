@@ -13,14 +13,17 @@ _PR_WITH_HISTORY = """
     SELECT p.repo_slug, p.id, p.title, p.state, p.draft, p.source_branch,
            p.destination_branch, p.url, p.participants, p.build_status, p.comment_count,
            p.issue_keys, p.updated_on,
-           h.last_changes_requested_at, h.last_commit_at
+           h.last_changes_requested_at, h.last_commit_at,
+           COALESCE(r.provider, 'bitbucket') AS provider
     FROM bb_pull_request p
+    LEFT JOIN bb_repository r ON r.slug = p.repo_slug
     LEFT JOIN LATERAL (
         SELECT max(e.occurred_at) FILTER (WHERE e.kind = 'pr_changes_requested')
                    AS last_changes_requested_at,
                max(e.occurred_at) FILTER (WHERE e.kind = 'pr_commit') AS last_commit_at
         FROM activity_event e
-        WHERE e.source = 'bitbucket' AND e.repo_slug = p.repo_slug AND e.pr_id = p.id
+        WHERE e.source IN ('bitbucket', 'github')
+          AND e.repo_slug = p.repo_slug AND e.pr_id = p.id
     ) h ON true
 """
 

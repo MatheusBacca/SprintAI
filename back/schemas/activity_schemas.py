@@ -3,7 +3,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-ActivitySource = Literal["jira", "bitbucket", "local"]
+ActivitySource = Literal["jira", "bitbucket", "github", "local"]
 
 
 class ActivityEventOut(BaseModel):

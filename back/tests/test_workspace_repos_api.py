@@ -65,7 +65,8 @@ async def test_lista_as_pastas_com_vinculo_e_base(client, projects, db_pool):
     assert weaction["in_mirror"] is True
     assert (weaction["base_branch"], weaction["base_source"]) == ("develop", "bitbucket")
 
-    assert repos["appingos"]["bb_slug"] is None
+    # Remote do GitHub também vincula pelo nome do repo (os PRs do Studio estão lá).
+    assert repos["appingos"]["bb_slug"] == "appingos"
 
 
 async def test_ajuste_do_dev_sobrevive_a_redescoberta_e_a_pasta_sumida(client, projects):
@@ -102,7 +103,7 @@ async def test_vinculo_manual_e_volta_ao_automatico(client, projects):
     assert response.json()["link"] == "manual"
 
     response = await client.put("/api/workspace/repos/appingos", json={"link": "auto"})
-    assert response.json()["bb_slug"] is None
+    assert response.json()["bb_slug"] == "appingos"
     assert response.json()["link"] == "auto"
 
 

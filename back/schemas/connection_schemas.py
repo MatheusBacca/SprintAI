@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, SecretStr, field_validator
 
-Provider = Literal["jira", "bitbucket"]
+Provider = Literal["jira", "bitbucket", "github"]
 
 _ATLASSIAN_SITE = re.compile(r"^https://[a-z0-9][a-z0-9-]*\.atlassian\.net$")
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -72,6 +72,16 @@ class BitbucketConnectionIn(BaseModel):
     @classmethod
     def _email(cls, value: str) -> str:
         return _validate_email(value)
+
+    @field_validator("api_token")
+    @classmethod
+    def _token(cls, value: SecretStr | None) -> SecretStr | None:
+        return _validate_token(value)
+
+
+class GitHubConnectionIn(BaseModel):
+    # Token clássico (escopo `repo`) ou fine-grained com acesso aos repos do Studio.
+    api_token: SecretStr | None = None
 
     @field_validator("api_token")
     @classmethod

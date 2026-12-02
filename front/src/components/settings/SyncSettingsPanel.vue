@@ -2,13 +2,19 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { api } from '@/services/api'
 import RepoPicker from './RepoPicker.vue'
+import { useConnectionsStore } from '@/stores/connections'
 import { useSyncStore } from '@/stores/sync'
 import { formatRelative } from '@/utils/time'
 
 const sync = useSyncStore()
+const connections = useConnectionsStore()
 
 // structuredClone não aceita o proxy reativo do Pinia; o escopo é JSON puro.
 const clone = (value) => JSON.parse(JSON.stringify(value))
+// Escopo salvo antes do GitHub existir chega sem a parte dele: a tela trabalha com o padrão, e
+// a comparação do "mudou?" usa a mesma forma dos dois lados.
+const GITHUB_DEFAULT = { repos: [], initial_lookback_days: 60, full_sweep_minutes: 30, pr_scope: 'mine' }
+const normalized = (scope) => ({ ...clone(scope), github: { ...GITHUB_DEFAULT, ...(scope?.github ?? {}) } })
 
 const draft = ref(null)
 const boards = ref([])
@@ -19,8 +25,8 @@ const STATUS_LABEL = { success: 'Sucesso', partial: 'Parcial', failed: 'Falhou',
 const STATE_LABEL = { active: 'Ativa', future: 'Futura', closed: 'Fechada' }
 
 onMounted(async () => {
-  await Promise.all([sync.loadScope(), sync.loadSprints(), sync.loadStatus()])
-  draft.value = clone(sync.scope)
+  await Promise.all([sync.loadScope(), sync.loadSprints(), sync.loadStatus(), connections.load()])
+  draft.value = normalized(sync.scope)
   await loadBoards()
 })
 
@@ -70,7 +76,7 @@ function toggleSquad(squad) {
   i >= 0 ? list.splice(i, 1) : list.push(squad)
 }
 
-const dirty = computed(() => draft.value && JSON.stringify(draft.value) !== JSON.stringify(sync.scope))
+const dirty = computed(() => draft.value && JSON.stringify(draft.value) !== JSON.stringify(normalized(sync.scope)))
 
 // Sprints com muito volume merecem aviso (ex.: baldes de bugs com mil+ tarefas).
 const HEAVY_SPRINT = 300
@@ -81,11 +87,11 @@ const scopeSummary = computed(() => {
 })
 
 async function save() {
-  if (await sync.saveScope(draft.value)) draft.value = clone(sync.scope)
+  if (await sync.saveScope(draft.value)) draft.value = normalized(sync.scope)
 }
 
 function discard() {
-  draft.value = clone(sync.scope)
+  draft.value = normalized(sync.scope)
 }
 </script>
 
@@ -183,8 +189,36 @@ function discard() {
         </span>
       </fieldset>
       <RepoPicker v-model="draft.bitbucket.repo_slugs" />
-      <p v-if="!draft.bitbucket.repo_slugs.length" class="sync-panel__warn">
+      <p v-if="!draft.bitbucket.repo_slugs.length && !draft.github.repos.length" class="sync-panel__warn">
         Nenhum repositório marcado: o status de PR não vai aparecer nas tarefas.
+      </p>
+    </article>
+
+    <article class="card sync-card">
+      <header>
+        <h2 class="sync-card__title">Repositórios do GitHub</h2>
+        <p class="sync-card__desc">
+          Os repositórios que não estão no Bitbucket, como o do WeON Studio. Os PRs entram no mesmo
+          selo, linha do tempo e Concluir das tarefas. Um repo com o mesmo nome nos dois não pode ser
+          escolhido duas vezes.
+        </p>
+      </header>
+      <fieldset class="sync-card__fieldset">
+        <legend class="field__label">Pull requests</legend>
+        <div class="segmented" role="radiogroup">
+          <label class="segmented__option" :class="{ 'segmented__option--on': draft.github.pr_scope === 'mine' }">
+            <input v-model="draft.github.pr_scope" type="radio" value="mine">
+            Só os meus
+          </label>
+          <label class="segmented__option" :class="{ 'segmented__option--on': draft.github.pr_scope === 'all' }">
+            <input v-model="draft.github.pr_scope" type="radio" value="all">
+            Todos dos repositórios
+          </label>
+        </div>
+      </fieldset>
+      <RepoPicker v-if="connections.github.configured" v-model="draft.github.repos" provider="github" />
+      <p v-else class="sync-panel__warn">
+        Conecte o GitHub em Configurações › Conexões para escolher os repositórios.
       </p>
     </article>
 

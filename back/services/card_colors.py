@@ -296,7 +296,7 @@ def _merge(parts: list[TitlePart]) -> tuple[TitlePart, ...]:
 
 
 async def load_colors(pool: asyncpg.Pool) -> CardColors:
-    known = tuple((await load_scope(pool)).bitbucket.repo_slugs)
+    known = tuple((await load_scope(pool)).pr_repo_slugs)
     return CardColors.from_setting(await settings_repo.get_setting(pool, SETTING_KEY), known)
 
 

@@ -13,12 +13,12 @@ async def upsert_repositories(conn: Executor, rows: Iterable[dict[str, Any]]) ->
     await conn.executemany(
         """
         INSERT INTO bb_repository (slug, name, is_private, main_branch, updated_on, project_key,
-                                   project_name, synced_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+                                   project_name, provider, full_name, synced_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
         ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, is_private = EXCLUDED.is_private,
             main_branch = EXCLUDED.main_branch, updated_on = EXCLUDED.updated_on,
             project_key = EXCLUDED.project_key, project_name = EXCLUDED.project_name,
-            synced_at = now()
+            provider = EXCLUDED.provider, full_name = EXCLUDED.full_name, synced_at = now()
         """,
         [
             (
@@ -29,10 +29,19 @@ async def upsert_repositories(conn: Executor, rows: Iterable[dict[str, Any]]) ->
                 r["updated_on"],
                 r.get("project_key"),
                 r.get("project_name"),
+                r.get("provider", "bitbucket"),
+                r.get("full_name"),
             )
             for r in rows
         ],
     )
+
+
+async def repo_providers(conn: Executor) -> dict[str, str]:
+    """De quem é cada repo do espelho (`bitbucket` | `github`) — é o que escolhe o cliente
+    de uma escrita (merge, rascunho) e a identidade do dev na linha do tempo."""
+    rows = await conn.fetch("SELECT slug, provider FROM bb_repository")
+    return {r["slug"]: r["provider"] for r in rows}
 
 
 async def previous_pull_requests(
@@ -247,25 +256,33 @@ async def prune(
     repo_slugs: list[str],
     my_identities: list[str] | None,
     my_issue_keys: list[str],
+    provider: str = "bitbucket",
+    other_slugs: list[str] | None = None,
 ) -> dict[str, int]:
     """Tira do espelho repositórios não escolhidos e, com `my_identities`, PRs/branches
-    que não são do dev (nem autor, nem participante, nem ligados a tarefas dele)."""
+    que não são do dev (nem autor, nem participante, nem ligados a tarefas dele).
+
+    Um provedor só poda o que é dele: `other_slugs` são os repos escolhidos do outro
+    (Bitbucket ↔ GitHub), que não podem sumir só porque este sync não os conhece — e a
+    identidade de um não vale nos PRs do outro.
+    """
     removed = {"pull_requests": 0, "branches": 0}
+    keep = sorted(set(repo_slugs) | set(other_slugs or []))
     status = await conn.execute(
-        "DELETE FROM bb_pull_request WHERE NOT (repo_slug = ANY($1::text[]))", repo_slugs
+        "DELETE FROM bb_pull_request WHERE NOT (repo_slug = ANY($1::text[]))", keep
     )
     removed["pull_requests"] += _affected(status)
     status = await conn.execute(
-        "DELETE FROM bb_branch WHERE NOT (repo_slug = ANY($1::text[]))", repo_slugs
+        "DELETE FROM bb_branch WHERE NOT (repo_slug = ANY($1::text[]))", keep
     )
     removed["branches"] += _affected(status)
-    await conn.execute("DELETE FROM bb_repository WHERE NOT (slug = ANY($1::text[]))", repo_slugs)
+    await delete_repositories_not_in(conn, provider, repo_slugs)
 
     if my_identities is not None:
         status = await conn.execute(
             """
             DELETE FROM bb_pull_request p
-            WHERE NOT (
+            WHERE p.repo_slug = ANY($3::text[]) AND NOT (
                 -- PR gravado antes da migration 0003 não tem autor: NULL não pode salvar a linha
                 COALESCE(p.author_account_id = ANY($1::text[]), false)
                 OR p.issue_keys && $2::text[]
@@ -277,13 +294,25 @@ async def prune(
             """,
             my_identities,
             my_issue_keys,
+            repo_slugs,
         )
         removed["pull_requests"] += _affected(status)
         status = await conn.execute(
-            "DELETE FROM bb_branch WHERE NOT (issue_keys && $1::text[])", my_issue_keys
+            "DELETE FROM bb_branch WHERE repo_slug = ANY($2::text[]) "
+            "AND NOT (issue_keys && $1::text[])",
+            my_issue_keys,
+            repo_slugs,
         )
         removed["branches"] += _affected(status)
     return removed
+
+
+async def delete_repositories_not_in(conn: Executor, provider: str, repo_slugs: list[str]) -> None:
+    await conn.execute(
+        "DELETE FROM bb_repository WHERE provider = $1 AND NOT (slug = ANY($2::text[]))",
+        provider,
+        repo_slugs,
+    )
 
 
 def _affected(status: str) -> int:
@@ -293,3 +322,7 @@ def _affected(status: str) -> int:
 async def reset_repo_cursors(conn: Executor) -> None:
     """Força a carga inicial de novo (ex.: filtro passou de "só os meus" para "todos")."""
     await conn.execute("DELETE FROM sync_state WHERE resource LIKE 'bitbucket:repo:%'")
+
+
+async def reset_github_cursors(conn: Executor) -> None:
+    await conn.execute("DELETE FROM sync_state WHERE resource LIKE 'github:repo:%'")

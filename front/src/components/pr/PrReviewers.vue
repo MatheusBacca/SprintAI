@@ -21,7 +21,9 @@ const props = defineProps({
 })
 
 const store = usePrReviewersStore()
-const editable = computed(() => props.pr.state === 'OPEN')
+// Reviewer de PR do GitHub (WeON Studio) ainda se troca no próprio GitHub: a lista de quem pode
+// revisar aqui é a do workspace do Bitbucket.
+const editable = computed(() => props.pr.state === 'OPEN' && props.pr.provider !== 'github')
 const saving = computed(() => Boolean(store.saving[`${props.pr.repo_slug}#${props.pr.id}`]))
 
 /** A lista que o Bitbucket devolveu depois da troca, até o espelho chegar com ela. */

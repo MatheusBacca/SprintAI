@@ -3,8 +3,11 @@
 Uso: `async with await jira_client(store) as jira: ...`
 """
 
+from collections.abc import Iterable
+
 from integrations.bitbucket_client import BitbucketClient
 from integrations.errors import IntegrationNotConfigured
+from integrations.github_client import GitHubClient
 from integrations.jira_client import JiraClient
 from security.credential_store import CredentialStore
 
@@ -29,3 +32,11 @@ def bitbucket_client(store: CredentialStore) -> BitbucketClient:
     return BitbucketClient.create(
         email=data["email"], api_token=data["api_token"], workspace=data["workspace"]
     )
+
+
+def github_client(store: CredentialStore, repos: Iterable[str] = ()) -> GitHubClient:
+    """`repos` são os `dono/repo` escolhidos: o cliente chama o repo pelo slug do espelho."""
+    data = store.get("github")
+    if not data or not data.get("api_token"):
+        raise IntegrationNotConfigured("GitHub")
+    return GitHubClient.create(api_token=data["api_token"], repos=repos)

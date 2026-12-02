@@ -46,14 +46,16 @@ class ApiTransport:
         *,
         service: str,
         base_url: str,
-        auth: tuple[str, str],
+        auth: tuple[str, str] | httpx.Auth,
         client: httpx.AsyncClient | None = None,
+        accept: str = "application/json",
         max_retries: int = 3,
         sleep: Sleep = asyncio.sleep,
     ) -> None:
         self.service = service
         self.base_url = base_url.rstrip("/")
         self._auth = auth
+        self._accept = accept
         self._allowed_host = urlsplit(self.base_url).netloc
         self._client = client or httpx.AsyncClient(timeout=DEFAULT_TIMEOUT)
         self._owns_client = client is None
@@ -105,7 +107,7 @@ class ApiTransport:
                     params=params,
                     json=json,
                     auth=self._auth,
-                    headers={"Accept": "application/json"},
+                    headers={"Accept": self._accept},
                 )
             except httpx.TransportError as exc:
                 sent_maybe = not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
@@ -148,3 +150,18 @@ class ApiTransport:
 
     async def put(self, path_or_url: str, **kwargs) -> Any:
         return await self.request("PUT", path_or_url, **kwargs)
+
+    async def delete(self, path_or_url: str, **kwargs) -> Any:
+        return await self.request("DELETE", path_or_url, **kwargs)
+
+
+class BearerAuth(httpx.Auth):
+    """Token no cabeçalho `Authorization: Bearer` (GitHub). Mesma regra do Basic: só sai para o
+    host permitido, porque o transporte recusa antes qualquer URL de outro host."""
+
+    def __init__(self, token: str) -> None:
+        self._token = token
+
+    def auth_flow(self, request: httpx.Request):
+        request.headers["Authorization"] = f"Bearer {self._token}"
+        yield request

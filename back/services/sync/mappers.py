@@ -237,3 +237,164 @@ def build_status(statuses: list[dict[str, Any]]) -> str | None:
         if state in states:
             return state
     return None
+
+
+# --- GitHub -------------------------------------------------------------------------------
+# O PR do GitHub vira a mesma linha do Bitbucket: selo, linha do tempo, feed e Concluir leem
+# um espelho só. Identidade é o `login` (o mesmo que o `/user` devolve para o dev).
+
+GITHUB_STATES = {"OPEN": "OPEN", "MERGED": "MERGED", "CLOSED": "DECLINED"}
+# `statusCheckRollup` → o vocabulário de build do Bitbucket, que o selo já entende.
+GITHUB_BUILDS = {
+    "SUCCESS": "SUCCESSFUL",
+    "FAILURE": "FAILED",
+    "ERROR": "FAILED",
+    "PENDING": "INPROGRESS",
+    "EXPECTED": "INPROGRESS",
+}
+GITHUB_REVIEW_STATES = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes_requested"}
+
+
+def _https(url: str | None) -> str | None:
+    return url if isinstance(url, str) and url.startswith("https://") else None
+
+
+def github_repository_row(raw: dict[str, Any]) -> dict[str, Any]:
+    owner = (raw.get("owner") or {}).get("login") or raw["nameWithOwner"].split("/", 1)[0]
+    return {
+        "slug": raw["name"].lower(),
+        "name": raw["name"],
+        "is_private": raw.get("isPrivate"),
+        "main_branch": (raw.get("defaultBranchRef") or {}).get("name"),
+        # O `pushedAt` é o que muda com push — o papel do `updated_on` do Bitbucket no sync de
+        # branches.
+        "updated_on": parse_dt(raw.get("pushedAt") or raw.get("updatedAt")),
+        # O dono do repo faz o papel do projeto do Bitbucket (menu e aba do Workspace).
+        "project_key": f"github:{owner.lower()}",
+        "project_name": f"GitHub · {owner}",
+        "provider": "github",
+        "full_name": raw["nameWithOwner"],
+    }
+
+
+def _github_participants(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """Revisor com a última review que decide (aprovou / pediu ajuste) — como o participante do
+    Bitbucket, que guarda o estado até o revisor mexer de novo. Quem só comentou entra como
+    participante; quem foi pedido e ainda não revisou, como reviewer pendente. O autor fica
+    fora, como no Bitbucket ele não aprova o próprio PR."""
+    author = ((raw.get("author") or {}).get("login") or "").lower()
+    people: dict[str, dict[str, Any]] = {}
+
+    def person(actor: dict[str, Any], *, role: str) -> dict[str, Any] | None:
+        login = actor.get("login") or actor.get("slug")
+        if not login or login.lower() == author:
+            return None
+        ident = login if actor.get("login") else f"team:{login}"
+        entry = people.setdefault(
+            ident,
+            {
+                "role": role,
+                "approved": False,
+                "state": None,
+                "name": actor.get("name") or login,
+                "account_id": ident,
+                "avatar_url": _https(actor.get("avatarUrl")),
+            },
+        )
+        if role == "REVIEWER":
+            entry["role"] = "REVIEWER"
+        return entry
+
+    reviews = sorted(
+        ((raw.get("reviews") or {}).get("nodes") or []), key=lambda r: r.get("submittedAt") or ""
+    )
+    for review in reviews:
+        state = review.get("state")
+        if state == "PENDING":
+            continue
+        decisive = state in GITHUB_REVIEW_STATES or state == "DISMISSED"
+        entry = person(review.get("author") or {}, role="REVIEWER" if decisive else "PARTICIPANT")
+        if entry is None or not decisive:
+            continue
+        entry["state"] = GITHUB_REVIEW_STATES.get(state)
+        entry["approved"] = state == "APPROVED"
+
+    for request in (raw.get("reviewRequests") or {}).get("nodes") or []:
+        person(request.get("requestedReviewer") or {}, role="REVIEWER")
+    return list(people.values())
+
+
+def github_build_status(raw: dict[str, Any]) -> str | None:
+    commits = (raw.get("commits") or {}).get("nodes") or []
+    rollup = ((commits[-1] if commits else {}).get("commit") or {}).get("statusCheckRollup")
+    return GITHUB_BUILDS.get((rollup or {}).get("state"))
+
+
+def github_pull_request_row(
+    repo_slug: str, raw: dict[str, Any], *, project_keys: list[str]
+) -> dict[str, Any]:
+    author = raw.get("author") or {}
+    source_branch = raw.get("headRefName")
+    # A contagem só decide quando rebaixar os comentários: conversa + reviews (cada resposta
+    # de código cria uma review, então ela muda junto).
+    comment_count = (raw.get("comments") or {}).get("totalCount", 0) + (
+        (raw.get("reviews") or {}).get("totalCount", 0)
+    )
+    return {
+        "repo_slug": repo_slug,
+        "id": raw["number"],
+        "title": raw.get("title") or "",
+        "description": raw.get("body") or None,
+        "state": GITHUB_STATES.get(raw.get("state"), raw.get("state") or "OPEN"),
+        "draft": bool(raw.get("isDraft")),
+        "author_name": author.get("name") or author.get("login"),
+        "author_account_id": author.get("login"),
+        "source_branch": source_branch,
+        "source_commit": raw.get("headRefOid"),
+        "destination_branch": raw.get("baseRefName"),
+        "participants": _github_participants(raw),
+        "comment_count": comment_count,
+        "task_count": None,
+        "build_status": github_build_status(raw),
+        "issue_keys": extract_issue_keys(
+            source_branch, raw.get("title"), project_keys=project_keys
+        ),
+        "url": _https(raw.get("url")),
+        "created_on": parse_dt(raw.get("createdAt")),
+        "updated_on": parse_dt(raw.get("updatedAt")),
+    }
+
+
+def github_comment_row(repo_slug: str, pr_id: int, raw: dict[str, Any]) -> dict[str, Any]:
+    """Comentário de PR do GitHub (`kind` diz de onde veio). Guarda só o markdown (`body`)."""
+    user = raw.get("user") or {}
+    inline = raw.get("kind") == "review_comment"
+    line = raw.get("line") or raw.get("original_line")
+    return {
+        "repo_slug": repo_slug,
+        "pr_id": pr_id,
+        "id": raw["id"],
+        "parent_id": raw.get("in_reply_to_id"),
+        "author_name": user.get("login"),
+        "author_account_id": user.get("login"),
+        "body_text": raw.get("body") or "",
+        "inline_path": raw.get("path") if inline else None,
+        "inline_from": raw.get("start_line") if inline else None,
+        "inline_to": line if inline else None,
+        "is_deleted": False,
+        "created_on": parse_dt(raw.get("created_at") or raw.get("submitted_at")),
+        "updated_on": parse_dt(raw.get("updated_at") or raw.get("submitted_at")),
+    }
+
+
+def github_branch_row(
+    repo_slug: str, raw: dict[str, Any], *, project_keys: list[str]
+) -> dict[str, Any]:
+    target = raw.get("target") or {}
+    return {
+        "repo_slug": repo_slug,
+        "name": raw["name"],
+        "target_hash": target.get("oid"),
+        "target_date": parse_dt(target.get("committedDate")),
+        "issue_keys": extract_issue_keys(raw["name"], project_keys=project_keys),
+    }

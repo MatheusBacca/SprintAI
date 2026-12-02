@@ -55,6 +55,7 @@ async def test_lista_conexoes_nao_configuradas(client):
     assert [(c["provider"], c["configured"]) for c in response.json()] == [
         ("jira", False),
         ("bitbucket", False),
+        ("github", False),
     ]
 
 

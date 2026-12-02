@@ -72,12 +72,15 @@ class BitbucketSyncer:
         *,
         project_keys: list[str],
         my_issue_keys: list[str] | None = None,
+        other_repo_slugs: list[str] | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.bb = bitbucket
         self.pool = pool
         self.scope = scope
         self.project_keys = project_keys
+        # Os repos do GitHub escolhidos: a poda daqui não pode levá-los junto.
+        self.other_repo_slugs = other_repo_slugs or []
         self.now = now
         self.stats = BitbucketSyncStats()
         self._rate_limited = asyncio.Event()
@@ -122,6 +125,7 @@ class BitbucketSyncer:
             repo_slugs=self.scope.repo_slugs,
             my_identities=identities,
             my_issue_keys=sorted(self.my_issue_keys),
+            other_slugs=self.other_repo_slugs,
         )
         self.stats.pruned_pull_requests = removed["pull_requests"]
         self.stats.pruned_branches = removed["branches"]

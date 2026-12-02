@@ -1,4 +1,4 @@
-"""Cadastro, teste e remoção das conexões com Jira e Bitbucket.
+"""Cadastro, teste e remoção das conexões com Jira, Bitbucket e GitHub.
 
 Regra central: uma conexão só é gravada no cofre depois de testada com sucesso.
 Um teste que falha não apaga o que já estava salvo.
@@ -7,17 +7,23 @@ Um teste que falha não apaga o que já estava salvo.
 from datetime import UTC, datetime
 from typing import Any
 
-from integrations.connection_checks import ConnectionCheck, check_bitbucket, check_jira
+from integrations.connection_checks import (
+    ConnectionCheck,
+    check_bitbucket,
+    check_github,
+    check_jira,
+)
 from schemas.connection_schemas import (
     BitbucketConnectionIn,
     ConnectionStatus,
     ConnectionTestResult,
+    GitHubConnectionIn,
     JiraConnectionIn,
     Provider,
 )
 from security.credential_store import CredentialStore
 
-PROVIDERS: tuple[Provider, ...] = ("jira", "bitbucket")
+PROVIDERS: tuple[Provider, ...] = ("jira", "bitbucket", "github")
 SECRET_FIELDS = {"api_token"}
 STATUS_FIELDS = {"account_name", "account_id", "validated_at", "last_checked_at", "last_error"}
 
@@ -74,6 +80,8 @@ async def _run_check(provider: Provider, data: dict[str, Any]) -> ConnectionChec
             auth_mode=data.get("auth_mode", "classic"),
             cloud_id=data.get("cloud_id"),
         )
+    if provider == "github":
+        return await check_github(api_token=data["api_token"])
     return await check_bitbucket(
         email=data["email"], api_token=data["api_token"], workspace=data["workspace"]
     )
@@ -113,6 +121,11 @@ async def save_bitbucket(
         "api_token": _resolve_token(payload.api_token, existing),
     }
     return await _save("bitbucket", store, data)
+
+
+async def save_github(store: CredentialStore, payload: GitHubConnectionIn) -> ConnectionStatus:
+    data = {"api_token": _resolve_token(payload.api_token, store.get("github"))}
+    return await _save("github", store, data)
 
 
 async def _save(

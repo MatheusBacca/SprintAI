@@ -178,6 +178,8 @@ class PullRequestLink:
     comment_count: int | None
     # "branch": a chave está no nome da branch; "title": só citada no título.
     match: str
+    # De onde o PR vem: "bitbucket" ou "github" (os do WeON Studio).
+    provider: str = "bitbucket"
     # Ajuste pedido e correção já subida — o PR voltou para a fila do revisor.
     fix_pushed: bool = False
     review: ReviewProgress | None = None
@@ -372,6 +374,7 @@ def pull_request_link(
         build_status=row.get("build_status"),
         comment_count=row.get("comment_count"),
         match="title" if issue_key and issue_key not in branch_keys else "branch",
+        provider=row.get("provider") or "bitbucket",
         fix_pushed=fix_pushed,
         review=review_progress(**pr_state),
         released_status=(

@@ -209,7 +209,7 @@ describe('SettingsView', () => {
     const wrapper = await mountSettings()
     await flushPromises()
 
-    const openai = wrapper.findAll('.conn')[2]
+    const openai = wrapper.findAll('.conn')[3] // Jira, Bitbucket, GitHub, OpenAI
     expect(openai.classes()).toContain('conn--disabled')
     expect(openai.find('.conn__actions').exists()).toBe(false)
   })

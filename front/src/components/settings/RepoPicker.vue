@@ -6,7 +6,28 @@ import { formatRelative } from '@/utils/time'
 
 const props = defineProps({
   modelValue: { type: Array, required: true },
+  // 'bitbucket': escolhe slugs, agrupados pelo projeto · 'github': escolhe "dono/repo",
+  // agrupados pelo dono.
+  provider: { type: String, default: 'bitbucket' },
 })
+
+const SOURCES = {
+  bitbucket: {
+    url: '/bitbucket/repositories?limit=1000',
+    label: 'Bitbucket',
+    value: (repo) => repo.slug,
+    group: (repo) => repo.project_name || 'Sem projeto',
+    missing: 'Não encontrados no workspace',
+  },
+  github: {
+    url: '/github/repositories?limit=1000',
+    label: 'GitHub',
+    value: (repo) => repo.full_name,
+    group: (repo) => repo.owner,
+    missing: 'Fora do alcance do token',
+  },
+}
+const source = computed(() => SOURCES[props.provider] ?? SOURCES.bitbucket)
 const emit = defineEmits(['update:modelValue'])
 
 const repos = ref([])
@@ -22,7 +43,7 @@ async function load() {
   loading.value = true
   error.value = null
   try {
-    repos.value = await api.get('/bitbucket/repositories?limit=1000')
+    repos.value = await api.get(source.value.url)
   } catch (e) {
     error.value = e.message
   } finally {
@@ -34,25 +55,26 @@ const groups = computed(() => {
   const term = query.value.trim().toLowerCase()
   const byProject = new Map()
   for (const repo of repos.value) {
-    const project = repo.project_name || 'Sem projeto'
-    if (term && !`${repo.slug} ${project}`.toLowerCase().includes(term)) continue
+    const project = source.value.group(repo)
+    const item = { ...repo, value: source.value.value(repo) }
+    if (term && !`${item.value} ${project}`.toLowerCase().includes(term)) continue
     if (!byProject.has(project)) byProject.set(project, [])
-    byProject.get(project).push(repo)
+    byProject.get(project).push(item)
   }
   return [...byProject.entries()]
     .sort(([a], [b]) => a.localeCompare(b, 'pt-BR'))
     .map(([project, items]) => ({
       project,
       repos: items.sort((a, b) => a.slug.localeCompare(b.slug)),
-      selectedCount: items.filter((r) => selected.value.has(r.slug)).length,
+      selectedCount: items.filter((r) => selected.value.has(r.value)).length,
     }))
 })
 
 // Escolhidos que não existem mais no workspace (renomeados/removidos).
 const missing = computed(() => {
   if (!repos.value.length) return []
-  const known = new Set(repos.value.map((r) => r.slug))
-  return props.modelValue.filter((slug) => !known.has(slug))
+  const known = new Set(repos.value.map((r) => source.value.value(r).toLowerCase()))
+  return props.modelValue.filter((value) => !known.has(value.toLowerCase()))
 })
 
 function toggle(slug) {
@@ -64,7 +86,7 @@ function toggle(slug) {
 function toggleProject(group) {
   const next = new Set(selected.value)
   const allSelected = group.selectedCount === group.repos.length
-  for (const repo of group.repos) allSelected ? next.delete(repo.slug) : next.add(repo.slug)
+  for (const repo of group.repos) allSelected ? next.delete(repo.value) : next.add(repo.value)
   emit('update:modelValue', [...next].sort())
 }
 </script>
@@ -79,13 +101,13 @@ function toggleProject(group) {
       <span class="picker__count">{{ modelValue.length }} escolhido(s)</span>
     </div>
 
-    <p v-if="loading" class="muted">Carregando repositórios do Bitbucket…</p>
+    <p v-if="loading" class="muted">Carregando repositórios do {{ source.label }}…</p>
     <p v-else-if="error" class="picker__error" role="alert">
       {{ error }} <button type="button" class="btn btn--secondary" @click="load">Tentar de novo</button>
     </p>
 
     <p v-if="missing.length" class="picker__error">
-      Não encontrados no workspace: {{ missing.join(', ') }}
+      {{ source.missing }}: {{ missing.join(', ') }}
     </p>
 
     <div v-if="!loading && !error" class="picker__groups">
@@ -101,9 +123,9 @@ function toggleProject(group) {
           <span class="muted">{{ group.selectedCount }}/{{ group.repos.length }}</span>
         </label>
         <ul class="picker__repos">
-          <li v-for="repo in group.repos" :key="repo.slug">
+          <li v-for="repo in group.repos" :key="repo.value">
             <label class="picker__repo">
-              <input type="checkbox" :checked="selected.has(repo.slug)" @change="toggle(repo.slug)">
+              <input type="checkbox" :checked="selected.has(repo.value)" @change="toggle(repo.value)">
               <span class="picker__slug">{{ repo.slug }}</span>
               <span class="muted">{{ formatRelative(repo.updated_on) }}</span>
             </label>

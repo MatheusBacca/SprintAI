@@ -10,9 +10,11 @@ from typing import Any
 
 from integrations.bitbucket_client import BitbucketClient
 from integrations.errors import SprintsNotSupported
+from integrations.github_client import GitHubClient
 from integrations.jira_client import SPRINT_STATES, JiraClient
 from schemas.discovery_schemas import (
     BitbucketRepositoryOut,
+    GitHubRepositoryOut,
     JiraBoardOut,
     JiraBoardSprintsOut,
     JiraFieldOut,
@@ -106,6 +108,29 @@ async def bitbucket_repositories(
                 main_branch=(raw.get("mainbranch") or {}).get("name"),
                 project_key=(raw.get("project") or {}).get("key"),
                 project_name=(raw.get("project") or {}).get("name"),
+            )
+        )
+        if len(repos) >= limit:
+            break
+    return repos
+
+
+async def github_repositories(
+    github: GitHubClient, *, limit: int = 500
+) -> list[GitHubRepositoryOut]:
+    """Os repos que o token do GitHub enxerga, do mais mexido para o menos."""
+    repos: list[GitHubRepositoryOut] = []
+    async for raw in github.iter_user_repositories():
+        owner = (raw.get("owner") or {}).get("login") or raw["full_name"].split("/", 1)[0]
+        repos.append(
+            GitHubRepositoryOut(
+                full_name=raw["full_name"],
+                slug=raw["name"].lower(),
+                name=raw["name"],
+                owner=owner,
+                updated_on=raw.get("pushed_at") or raw.get("updated_at"),
+                is_private=raw.get("private"),
+                main_branch=raw.get("default_branch"),
             )
         )
         if len(repos) >= limit:

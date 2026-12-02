@@ -388,6 +388,10 @@ describe('HomeView', () => {
 
     await wrapper.findAll('.feed__chip')[3].trigger('click')
     await flushPromises()
+    expect(calls.at(-1).url).toContain('source=github')
+
+    await wrapper.findAll('.feed__chip')[4].trigger('click')
+    await flushPromises()
     expect(calls.at(-1).url).toContain('only_others=true')
 
     await wrapper.find('.feed__more').trigger('click')

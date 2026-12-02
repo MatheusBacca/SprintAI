@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query
 from integrations import factory
 from schemas.discovery_schemas import (
     BitbucketRepositoryOut,
+    GitHubRepositoryOut,
     JiraBoardOut,
     JiraBoardSprintsOut,
     JiraFieldsOut,
@@ -58,3 +59,9 @@ async def bitbucket_repositories(
         return await discovery_service.bitbucket_repositories(
             bitbucket, updated_since=updated_since, limit=limit
         )
+
+
+@router.get("/github/repositories", response_model=list[GitHubRepositoryOut])
+async def github_repositories(store: Store, limit: Annotated[int, Query(ge=1, le=1000)] = 500):
+    async with factory.github_client(store) as github:
+        return await discovery_service.github_repositories(github, limit=limit)

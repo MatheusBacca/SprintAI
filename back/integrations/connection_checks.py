@@ -1,4 +1,4 @@
-"""Testes de conexão com Jira e Bitbucket, feitos com os próprios clientes.
+"""Testes de conexão com Jira, Bitbucket e GitHub, feitos com os próprios clientes.
 
 Só leem a identidade da conta (e, no Bitbucket, o acesso ao workspace). Sem novas
 tentativas: o dev está esperando a resposta na tela.
@@ -15,6 +15,8 @@ from integrations.errors import (
     PermissionDenied,
     ResourceNotFound,
 )
+from integrations.github_client import REQUIRED_SCOPES as GITHUB_SCOPES
+from integrations.github_client import GitHubClient
 from integrations.jira_client import JiraClient
 
 CHECK_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
@@ -113,6 +115,35 @@ async def check_bitbucket(*, email: str, api_token: str, workspace: str) -> Conn
             else None
         ),
         extra={"repository_count": repository_count, "missing_scopes": missing},
+    )
+
+
+async def check_github(*, api_token: str) -> ConnectionCheck:
+    """Lê a conta. O token clássico declara os escopos e o `repo` é conferido; o fine-grained
+    não declara nada — o acesso a cada repo aparece no primeiro sync."""
+    async with httpx.AsyncClient(timeout=CHECK_TIMEOUT) as http:
+        github = GitHubClient.create(api_token=api_token, client=http, max_retries=0)
+        try:
+            body, scopes = await github.current_user_with_scopes()
+        except IntegrationUnavailable:
+            return ConnectionCheck(ok=False, message="GitHub: não foi possível conectar à API.")
+        except IntegrationError as exc:
+            return ConnectionCheck(ok=False, message=exc.message)
+
+    missing = [s for s in GITHUB_SCOPES if scopes is not None and s not in scopes]
+    if missing:
+        return ConnectionCheck(
+            ok=False,
+            message="GitHub: falta o escopo "
+            + "; ".join(f"{s} ({GITHUB_SCOPES[s]})" for s in missing)
+            + " no token.",
+        )
+    return ConnectionCheck(
+        ok=True,
+        account_name=body.get("name") or body.get("login"),
+        # O login é a identidade do dev nos PRs (autor, reviewer) — é com ele que o sync filtra.
+        account_id=body.get("login"),
+        extra={"login": body.get("login"), "token_kind": "classic" if scopes else "fine-grained"},
     )
 
 

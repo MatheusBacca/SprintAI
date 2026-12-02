@@ -32,9 +32,11 @@ async def timeline(
 
 
 def _my_identities(store: CredentialStore) -> set[str]:
-    """Quem sou eu no Bitbucket — só para marcar "meu" na linha, nunca para filtrar.
+    """Quem sou eu no Bitbucket e no GitHub — só para marcar "meu" na linha, nunca para filtrar.
 
-    Vem do Cofre (é onde a conexão mora); nenhum segredo sai daqui, só o accountId.
+    Vem do Cofre (é onde as conexões moram); nenhum segredo sai daqui, só o accountId (no
+    GitHub, o login). As duas identidades não se confundem: um login do GitHub não é um
+    accountId do Bitbucket.
     """
-    account_id = (store.get("bitbucket") or {}).get("account_id")
-    return {account_id} if account_id else set()
+    ids = {(store.get(p) or {}).get("account_id") for p in ("bitbucket", "github")}
+    return {i for i in ids if i}

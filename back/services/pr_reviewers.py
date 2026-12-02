@@ -128,6 +128,12 @@ async def update(
 ) -> PrReviewersOut:
     if await bitbucket_repo.pull_request(pool, repo_slug, pr_id) is None:
         raise PullRequestNotInMirror(f"O PR #{pr_id} de {repo_slug} não está no espelho local.")
+    if (await bitbucket_repo.repo_providers(pool)).get(repo_slug) == "github":
+        # Os reviewers do GitHub ficam no GitHub por enquanto: a lista daqui é a do workspace do
+        # Bitbucket, e trocar reviewer lá é outra API (pedido de review, não lista inteira).
+        raise IssueActionConflict(
+            "Os reviewers de PR do GitHub ainda se trocam no próprio GitHub — use o link do PR."
+        )
     remove = set(payload.remove)
     known = {i: m for m in await _members_or_empty(store) for i in _ids(m.model_dump())}
 

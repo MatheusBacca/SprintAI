@@ -22,6 +22,12 @@ def _short(value: str | None) -> str:
     return value if len(value) <= MAX_TITLE else value[: MAX_TITLE - 1] + "…"
 
 
+def _prefix(source: str) -> str:
+    """`bb` (o de sempre, as chaves já gravadas seguem valendo) ou `gh`: o mesmo nome de repo
+    nos dois provedores não pode dar a mesma chave de dedupe."""
+    return "gh" if source == "github" else "bb"
+
+
 def _by_account(participants: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {p["account_id"]: p for p in participants or [] if p.get("account_id")}
 
@@ -32,8 +38,10 @@ def pull_request_events(
     *,
     my_identities: set[str] | None = None,
     now: datetime,
+    source: str = "bitbucket",
 ) -> list[dict[str, Any]]:
     repo, pr_id = current["repo_slug"], current["id"]
+    prefix = _prefix(source)
     mine = my_identities or set()
     occurred_at = current.get("updated_on") or now
     issue_keys = current.get("issue_keys") or []
@@ -50,8 +58,8 @@ def pull_request_events(
     ) -> None:
         events.append(
             {
-                "dedupe_key": f"bb:pr:{repo}:{pr_id}:{dedupe_suffix}",
-                "source": "bitbucket",
+                "dedupe_key": f"{prefix}:pr:{repo}:{pr_id}:{dedupe_suffix}",
+                "source": source,
                 "kind": kind,
                 "issue_key": issue_keys[0] if issue_keys else None,
                 "repo_slug": repo,
@@ -142,6 +150,7 @@ def pull_request_comment_events(
     *,
     my_identities: set[str] | None = None,
     now: datetime,
+    source: str = "bitbucket",
 ) -> list[dict[str, Any]]:
     """Um evento por comentário **novo** de um PR.
 
@@ -150,6 +159,7 @@ def pull_request_comment_events(
     qual a primeira carga de um repositório não gera evento.
     """
     repo, pr_id = pull_request["repo_slug"], pull_request["id"]
+    prefix = _prefix(source)
     mine = my_identities or set()
     issue_keys = pull_request.get("issue_keys") or []
     events: list[dict[str, Any]] = []
@@ -160,8 +170,8 @@ def pull_request_comment_events(
         account_id = comment.get("author_account_id")
         events.append(
             {
-                "dedupe_key": f"bb:pr:{repo}:{pr_id}:comment:{comment['id']}",
-                "source": "bitbucket",
+                "dedupe_key": f"{prefix}:pr:{repo}:{pr_id}:comment:{comment['id']}",
+                "source": source,
                 "kind": "pr_comment",
                 "issue_key": issue_keys[0] if issue_keys else None,
                 "repo_slug": repo,
