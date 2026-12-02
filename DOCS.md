@@ -8,6 +8,7 @@
 | [docs/harness/progress-format.md](docs/harness/progress-format.md) | Contrato do `PROGRESS.md` — o único arquivo que o SprintAI escreve |
 | [docs/harness/discovery.md](docs/harness/discovery.md) | O que é indexado do disco, de onde, por quê e o que nunca é lido |
 | [docs/agent/context-contract.md](docs/agent/context-contract.md) | O que vai (e o que nunca vai) no contexto do agente Claude |
+| [docs/plans/sprintai-nuvem.md](docs/plans/sprintai-nuvem.md) | Plano (não implementado) do SprintAI na nuvem para os devs da WeON: decisões, o que sai, LGPD e fases |
 
 ## Onde as decisões moram
 
